@@ -12,6 +12,7 @@ import re
 import tempfile
 import unicodedata
 from pathlib import Path
+from urllib.parse import urlparse
 
 OFFICIAL_STATUSES = [
     "CANDIDATURA_ENVIADA",
@@ -89,6 +90,41 @@ def normalize_url_text(text):
     """Normalize every LinkedIn URL inside free text so it can be compared with normalize_url()."""
     return re.sub(r"(?:https?://)?(?:www\.|[a-z]{2}\.)?linkedin\.com/[^\s)>\]\"']+",
                   lambda m: normalize_url(m.group(0)), text)
+
+
+# Domains of directories, job boards and social networks: never a company's own website (see domain()).
+GENERIC_DOMAINS = {"linkedin.com", "clutch.co", "theirstack.com", "glassdoor.com.br", "gupy.io", "github.com",
+                   "goodfirms.co", "packagist.org", "google.com", "instagram.com", "facebook.com"}
+
+
+def norm(name):
+    s = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\(.*?\)", "", s)
+    s = re.sub(r"\b(ltda|s\.?a\.?|me|eireli|brasil|brazil|group|grupo|inc|digital)\b", "", s)
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def domain(url):
+    try:
+        host = urlparse(url).netloc.lower()
+    except ValueError:
+        return None
+    host = host[4:] if host.startswith("www.") else host
+    parts = host.split(".")
+    base = ".".join(parts[-3:]) if len(parts) >= 3 and parts[-2] in ("com", "net", "org") else ".".join(parts[-2:])
+    return None if not base or base in GENERIC_DOMAINS else base
+
+
+def priority_group(serve_para, confianca):
+    """PROMPT section 6.0: 1 Vaga/Vaga + parceria 'Certeza'; 2 the other Vaga; 3 Freela/parceria; 4 Prospecção direta."""
+    s, c = _fold(serve_para), _fold(confianca)
+    if s.startswith("vaga"):
+        return 1 if c.startswith("certeza") else 2
+    if s.startswith("freela") or "white-label" in s:
+        return 3
+    if s.startswith("prospec"):
+        return 4
+    return 5
 
 
 PANEL_STATE = Path("controle") / ".painel-servidor.json"   # {pid, porta, iniciado_em} of the running panel server

@@ -71,3 +71,23 @@ def test_skipped_sources_listed_in_summary(project):
     assert montar_planilha.main([str(src), "b.xlsx"]) == 0
     col = [r[0] for r in openpyxl.load_workbook(project / "b.xlsx")["Resumo"].iter_rows(values_only=True)]
     assert col[col.index("Fontes que ficaram de fora") + 1].startswith("Nenhuma")
+
+
+def test_refuses_to_overwrite_existing_spreadsheet(project, capsys):
+    src = project / "c.json"
+    src.write_text(json.dumps([row("Loja Exemplo 1", "https://l1.example.com")]), encoding="utf-8")
+    assert montar_planilha.main([str(src), "empresas-teste-brasil.xlsx"]) == 0
+    before = (project / "empresas-teste-brasil.xlsx").read_bytes()
+    capsys.readouterr()
+    src.write_text(json.dumps([row("Loja Exemplo 2", "https://l2.example.com")]), encoding="utf-8")
+    assert montar_planilha.main([str(src), "empresas-teste-brasil.xlsx"]) == 2
+    assert capsys.readouterr().out.strip() == "Arquivo já existe: empresas-teste-brasil.xlsx. Use outro nome."
+    assert (project / "empresas-teste-brasil.xlsx").read_bytes() == before
+
+
+def test_numero_inicial(project):
+    src = project / "c.json"
+    src.write_text(json.dumps([row(f"Loja Exemplo {i}", f"https://l{i}.example.com") for i in range(1, 4)]))
+    assert montar_planilha.main([str(src), "n.xlsx", "--numero-inicial", "113"]) == 0
+    nums = [r[0] for r in openpyxl.load_workbook(project / "n.xlsx")["Empresas"].iter_rows(min_row=2, values_only=True)]
+    assert nums == [113, 114, 115]

@@ -17,24 +17,27 @@ O `/build-company-list` **não precisa de LinkedIn**: o preflight dele confere s
 
 ## Rodando
 
-Rode `/build-company-list`. Ele faz **uma** mensagem com 6 perguntas (os padrões vêm do seu perfil):
+Rode `/build-company-list`. Ele faz **uma** mensagem com 7 perguntas (os padrões vêm do seu perfil):
 
 1. tecnologia/plataforma (ex.: "Magento / Adobe Commerce", "VTEX");
 2. país ou região;
 3. tipos de empresa (agências especialistas, consultorias grandes, agências multiplataforma, marcas que usam a tecnologia, empresas com vaga aberta, internacionais que contratam remoto na região, ecossistema);
 4. objetivo (vaga, parceria, freela ou todos);
 5. empresas a excluir;
-6. ex-empregadores.
+6. ex-empregadores;
+7. quantas empresas **novas** você quer (obrigatória, de 1 a 500; só contam empresas que não estão nas suas planilhas anteriores).
 
-Depois ele pesquisa, nesta ordem: diretório oficial de parceiros da tecnologia → Clutch → TheirStack → eventos da comunidade → parceiros do ecossistema → vagas abertas que citam a tecnologia (nunca Indeed) → cases públicos. Para quando 3 buscas seguidas não trazem empresa nova.
+Depois ele pesquisa, nesta ordem: diretório oficial de parceiros da tecnologia → Clutch → TheirStack → eventos da comunidade → parceiros do ecossistema → vagas abertas que citam a tecnologia (nunca Indeed) → cases públicos.
 
-Para testar rápido: `/build-company-list limite 5`.
+Empresa já vista (nas planilhas anteriores, no `controle/progresso.json` ou numa coleta antiga) é pulada antes de qualquer pesquisa; o histórico fica em `controle/empresas-vistas.json`. A busca para quando chega à meta, quando passa 5 minutos sem empresa nova ou depois de 5 buscas seguidas sem novidade. No fim ele diz: "Achei X de N empresas novas. Parei por: ...".
+
+Para testar rápido: `/build-company-list limite 5` (vale como meta de 5).
 
 ![Resumo do /build-company-list com dados fictícios](img/terminal-planilha.png)
 
 ## O que sai
 
-`empresas-<tecnologia>-<pais>.xlsx`:
+`empresas-<tecnologia>-<pais>.xlsx` (se já existir, `-2`, `-3`…; a planilha anterior nunca é sobrescrita e a coluna `#` continua a numeração dela):
 
 - aba **Empresas**: `#`, `Empresa`, `Tipo`, `Cidade/UF`, `Evidência`, `Confiança`, `Serve para`, `Observação`, `Fonte`;
 - aba **Resumo**: contagem por tipo, por confiança e por "Serve para", as fontes que ficaram de fora (com o motivo) e a legenda.

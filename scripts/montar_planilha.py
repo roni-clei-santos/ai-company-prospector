@@ -3,7 +3,7 @@
 
 Usage (from the project folder):
   python3 scripts/montar_planilha.py <companies.json> <output.xlsx> [--excluir "A;B"] [--ex-empregadores "C;D"]
-                                     [--limite N] [--titulo "Magento / Adobe Commerce"]
+                                     [--limite N] [--titulo "Magento / Adobe Commerce"] [--numero-inicial N]
 
 companies.json: a list of objects with keys
   empresa, tipo, cidade_uf, evidencia, confianca ("Certeza" | "Provável"), serve_para, observacao, fonte,
@@ -14,20 +14,19 @@ Rules enforced here:
   - excluded companies are dropped; former employers get "Ex-empregador" in Observação;
   - "Provável" rows are highlighted in yellow.
 It also creates controle/progresso.json (empty, ready for /next-companies) if it does not exist.
+It never overwrites a spreadsheet: if <output.xlsx> exists it stops with exit code 2.
+--numero-inicial N: number of the first row in column "#" (default 1).
 """
 import argparse
 import json
-import re
 import sys
-import unicodedata
 from pathlib import Path
-from urllib.parse import urlparse
 
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import project_root, read_profile_fields, write_json_atomic  # noqa: E402
+from common import GENERIC_DOMAINS, domain, norm, project_root, read_profile_fields, write_json_atomic  # noqa: E402,F401
 
 HEADER = ["#", "Empresa", "Tipo", "Cidade/UF", "Evidência", "Confiança", "Serve para", "Observação", "Fonte"]
 KEYS = ["empresa", "tipo", "cidade_uf", "evidencia", "confianca", "serve_para", "observacao", "fonte"]
@@ -43,28 +42,6 @@ TYPES = [
 SERVE = ["Vaga", "Vaga + parceria", "Freela/parceria white-label", "Prospecção direta (loja)"]
 CONFIDENCE = ["Certeza", "Provável"]
 YELLOW = PatternFill("solid", fgColor="FFF4B3")
-GENERIC_DOMAINS = {"linkedin.com", "clutch.co", "theirstack.com", "glassdoor.com.br", "gupy.io", "github.com",
-                   "goodfirms.co", "packagist.org", "google.com", "instagram.com", "facebook.com"}
-
-
-def norm(name):
-    s = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower()
-    s = re.sub(r"\(.*?\)", "", s)
-    s = re.sub(r"\b(ltda|s\.?a\.?|me|eireli|brasil|brazil|group|grupo|inc|digital)\b", "", s)
-    return re.sub(r"[^a-z0-9]", "", s)
-
-
-def domain(url):
-    try:
-        host = urlparse(url).netloc.lower()
-    except ValueError:
-        return None
-    host = host[4:] if host.startswith("www.") else host
-    parts = host.split(".")
-    base = ".".join(parts[-3:]) if len(parts) >= 3 and parts[-2] in ("com", "net", "org") else ".".join(parts[-2:])
-    return None if not base or base in GENERIC_DOMAINS else base
-
-
 def split_list(value):
     return [x.strip() for x in (value or "").split(";") if x.strip()]
 
@@ -102,14 +79,14 @@ def clean(rows, exclude, former):
     return out, rejected
 
 
-def build(rows, output, title, skipped_sources=None):
+def build(rows, output, title, skipped_sources=None, first_number=1):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Empresas"
     ws.append(HEADER)
     for c in ws[1]:
         c.font = Font(bold=True)
-    for i, r in enumerate(rows, 1):
+    for i, r in enumerate(rows, first_number):
         ws.append([i] + [r[k] for k in KEYS])
         if r["confianca"] == "Provável":
             for c in ws[ws.max_row]:
@@ -172,18 +149,22 @@ def main(argv=None):
     ap.add_argument("--ex-empregadores", default="")
     ap.add_argument("--limite", type=int)
     ap.add_argument("--titulo", default="")
+    ap.add_argument("--numero-inicial", type=int, default=1,
+                    help='número da primeira linha na coluna "#" (padrão 1)')
     ap.add_argument("--fontes-fora", default="",
                     help='fontes não consultadas, separadas por ";" (ex.: "LinkedIn Jobs (sem Chrome)")')
     args = ap.parse_args(argv)
+    root = project_root()
+    output = root / args.saida if not Path(args.saida).is_absolute() else Path(args.saida)
+    if output.exists():
+        print(f"Arquivo já existe: {args.saida}. Use outro nome."); return 2
     rows = json.loads(Path(args.entrada).read_text(encoding="utf-8"))
     kept, rejected = clean(rows, split_list(args.excluir), split_list(args.ex_empregadores))
     if args.limite:
         kept = kept[: args.limite]
     if not kept:
         print("Nenhuma empresa válida."); return 1
-    root = project_root()
-    build(kept, root / args.saida if not Path(args.saida).is_absolute() else args.saida, args.titulo,
-          split_list(args.fontes_fora))
+    build(kept, output, args.titulo, split_list(args.fontes_fora), args.numero_inicial)
     created = ensure_progress(root)
     print(f"{len(kept)} empresas gravadas em {args.saida}")
     for name, why in rejected:
