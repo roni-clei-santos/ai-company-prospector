@@ -27,7 +27,7 @@ sys.path.insert(0, str(REPO / "tests"))
 import gerar_painel  # noqa: E402
 import registrar  # noqa: E402
 import servidor_painel  # noqa: E402
-from test_gerar_painel import CHROME, NO_CHROME_REASON, SKIP_RENDER_REASON, dump_panel  # noqa: E402
+from test_gerar_painel import SKIP_RENDER_REASON, dump_dom, dump_panel  # noqa: E402
 from test_pendentes import TODAY, make_project  # noqa: E402
 
 GERENTE = "li:linkedin.com/in/gerente-exemplo"
@@ -325,20 +325,13 @@ def test_gerar_painel_reuses_the_running_server(tmp_path, monkeypatch):
 
 
 def _dump(url):
-    if not CHROME:
-        pytest.skip(NO_CHROME_REASON)
-    profile = tempfile.mkdtemp(prefix="chrome-test-")
     try:
-        out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", f"--user-data-dir={profile}", "--no-first-run",
-                              "--no-default-browser-check", "--virtual-time-budget=3000", "--dump-dom", url],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
+        out = dump_dom(url)
         return re.sub(r"<script\b.*?</script>", "", out, flags=re.S)  # only the rendered page, not the JS source
     except subprocess.TimeoutExpired:
         if os.environ.get("CI") == "true" and sys.platform == "darwin":
             pytest.skip(SKIP_RENDER_REASON)
         raise
-    finally:
-        shutil.rmtree(profile, ignore_errors=True)
 
 
 def test_file_page_has_no_checkbox():

@@ -37,7 +37,22 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-import selenium
+# On a Mac outside GitHub Actions (the user's own machine): never Google Chrome and never a download. Brave needs a
+# matching chromedriver (and Selenium Manager would download one), so the lab stops here, before anything opens.
+LOCAL_MACOS_STOP = "browser lab não roda no macOS sem download; use o Linux do GitHub Actions"
+
+
+def stop_on_local_macos(system=None, env=None):
+    """True (and the lab must stop) on macOS when not running in GitHub Actions."""
+    system = system or platform.system()
+    env = os.environ if env is None else env
+    return system == "Darwin" and env.get("GITHUB_ACTIONS") != "true"
+
+
+if __name__ == "__main__" and stop_on_local_macos():
+    sys.exit(LOCAL_MACOS_STOP)
+
+import selenium  # noqa: E402
 from selenium import webdriver
 from selenium.common.exceptions import (ElementClickInterceptedException, ElementNotInteractableException,
                                         JavascriptException, StaleElementReferenceException, WebDriverException)

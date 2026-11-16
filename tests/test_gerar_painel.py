@@ -1,8 +1,8 @@
 """Tests for scripts/gerar_painel.py: the follow-up item of "O que fazer agora" (fictitious data only).
 
 Each case checks painel/data.json and the HTML of the panel served by scripts/servidor_painel.py (on a
-port chosen by the system, in a temporary folder) and rendered by headless Chrome, skipped when Chrome is
-not installed.
+port chosen by the system, in a temporary folder) and rendered by a headless browser (macOS: only Brave;
+Linux/Windows: Chrome/Chromium), skipped when it is not installed.
 """
 import json
 import os
@@ -20,12 +20,20 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import gerar_painel  # noqa: E402
 
-SKIP_RENDER_REASON = "Chrome headless trava no runner macOS do GitHub; renderização testada no Linux, no Windows e localmente no macOS"
-NO_CHROME_REASON = "Chrome não encontrado neste sistema"
+SKIP_RENDER_REASON = "o navegador headless trava no runner macOS do GitHub; renderização testada no Linux, no Windows e localmente no macOS"
+BRAVE_MACOS = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+NO_BROWSER_REASON = ("Brave não encontrado em /Applications/Brave Browser.app" if sys.platform == "darwin"
+                     else "Chrome/Chromium não encontrado neste sistema")
+# Never touch the keychain / password store of the machine (no "Keychain Not Found" pop-up on macOS).
+BROWSER_ARGS = ["--headless=new", "--disable-gpu", "--use-mock-keychain", "--password-store=basic"]
 
-def _chrome_candidates():
-    """Where Google Chrome usually lives on macOS, Windows (from environment variables) and Linux."""
-    found = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+
+def _browser_candidates():
+    """macOS: ONLY Brave (never Google Chrome, never a download). Windows (from environment variables) and Linux:
+    Google Chrome / Chromium, as on GitHub Actions."""
+    if sys.platform == "darwin":
+        return [BRAVE_MACOS]
+    found = []
     for var in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData"):
         base = os.environ.get(var)
         if base:
@@ -34,7 +42,135 @@ def _chrome_candidates():
     return found
 
 
-CHROME = next((p for p in _chrome_candidates() if p and Path(p).exists()), None)
+BROWSER = next((p for p in _browser_candidates() if p and Path(p).exists()), None)
+DUMP_TIMEOUT = 30
+
+
+def _ws_connect(ws_url, timeout):
+    """Minimal WebSocket client (standard library only) for the DevTools protocol."""
+    import base64
+    import socket
+    from urllib.parse import urlparse
+    u = urlparse(ws_url)
+    sock = socket.create_connection((u.hostname, u.port), timeout=timeout)
+    key = base64.b64encode(os.urandom(16)).decode()
+    sock.sendall((f"GET {u.path} HTTP/1.1\r\nHost: {u.hostname}:{u.port}\r\nUpgrade: websocket\r\n"
+                  f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+    head = b""
+    while b"\r\n\r\n" not in head:
+        chunk = sock.recv(1)
+        if not chunk:
+            raise OSError("DevTools handshake failed")
+        head += chunk
+    if b" 101 " not in head.split(b"\r\n", 1)[0]:
+        raise OSError("DevTools handshake refused")
+    return sock
+
+
+def _ws_exact(sock, n):
+    data = b""
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            raise OSError("DevTools connection closed")
+        data += chunk
+    return data
+
+
+def _ws_send(sock, text):
+    import struct
+    payload, mask = text.encode(), os.urandom(4)
+    n = len(payload)
+    head = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else
+                            bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else
+                            bytes([0x80 | 127]) + struct.pack(">Q", n))
+    sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+
+def _ws_recv(sock):
+    import struct
+    message = b""
+    while True:
+        b0, b1 = _ws_exact(sock, 2)
+        n = b1 & 0x7F
+        n = struct.unpack(">H", _ws_exact(sock, 2))[0] if n == 126 else struct.unpack(">Q", _ws_exact(sock, 8))[0] if n == 127 else n
+        data = _ws_exact(sock, n)
+        if b0 & 0x0F in (0x1, 0x0):
+            message += data
+            if b0 & 0x80:
+                return message.decode("utf-8", errors="replace")
+
+
+def _dump_dom_devtools(url, profile):
+    """Brave (macOS): its --dump-dom never returns, so read the DOM through the DevTools protocol instead
+    (load the page, wait for readyState "complete" and a DOM that stops changing, like --virtual-time-budget)."""
+    import time
+    import urllib.request
+    proc = subprocess.Popen([BROWSER, *BROWSER_ARGS, f"--user-data-dir={profile}", "--no-first-run",
+                             "--no-default-browser-check", "--remote-debugging-port=0", url],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.time() + DUMP_TIMEOUT
+    try:
+        port_file = Path(profile) / "DevToolsActivePort"
+        while not port_file.exists() or not port_file.read_text().strip():
+            if time.time() > deadline:
+                raise subprocess.TimeoutExpired(proc.args, DUMP_TIMEOUT)
+            time.sleep(0.1)
+        port = port_file.read_text().split()[0]
+        page = None
+        while page is None:
+            if time.time() > deadline:
+                raise subprocess.TimeoutExpired(proc.args, DUMP_TIMEOUT)
+            targets = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5).read())
+            page = next((t for t in targets if t.get("type") == "page" and t.get("url", "").startswith(url[:20])), None)
+            if page is None:
+                time.sleep(0.1)
+        sock = _ws_connect(page["webSocketDebuggerUrl"], timeout=DUMP_TIMEOUT)
+        try:
+            msg_id, last, stable_since = 0, None, None
+            while True:
+                if time.time() > deadline:
+                    raise subprocess.TimeoutExpired(proc.args, DUMP_TIMEOUT)
+                msg_id += 1
+                _ws_send(sock, json.dumps({"id": msg_id, "method": "Runtime.evaluate", "params": {
+                    "expression": "document.readyState === 'complete' ? document.documentElement.outerHTML : ''",
+                    "returnByValue": True}}))
+                while True:
+                    reply = json.loads(_ws_recv(sock))
+                    if reply.get("id") == msg_id:
+                        break
+                html = reply.get("result", {}).get("result", {}).get("value") or ""
+                if html and html == last:
+                    if time.time() - stable_since >= 1.0:
+                        return html
+                else:
+                    last, stable_since = html, time.time()
+                time.sleep(0.2)
+        finally:
+            sock.close()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def dump_dom(url):
+    """DOM of `url` after its scripts ran, in a temporary profile (never the user's browser profile).
+    macOS: Brave through the DevTools protocol. Linux/Windows: Chrome/Chromium --dump-dom, as before."""
+    if not BROWSER:
+        pytest.skip(NO_BROWSER_REASON)
+    profile = tempfile.mkdtemp(prefix="browser-test-")
+    try:
+        if sys.platform == "darwin":
+            return _dump_dom_devtools(url, profile)
+        return subprocess.run([BROWSER, *BROWSER_ARGS, f"--user-data-dir={profile}", "--no-first-run",
+                               "--no-default-browser-check", "--virtual-time-budget=3000", "--dump-dom", url],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=DUMP_TIMEOUT).stdout
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
 
 ROUND_HEAD = """# Rodada de 11/11/2026: 3 empresas (#1 a #3)
 
@@ -93,16 +229,12 @@ def dump_panel(root, today=None):
     """DOM of the panel served by the real server (port 0, temporary project) after its scripts ran."""
     import threading
     import servidor_painel
-    if not CHROME:
-        pytest.skip(NO_CHROME_REASON)
+    if not BROWSER:
+        pytest.skip(NO_BROWSER_REASON)
     srv = servidor_painel.make_server(root, 0, today=today)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    profile = tempfile.mkdtemp(prefix="chrome-test-")  # own profile: never touches the user's Chrome
     try:
-        return subprocess.run([CHROME, "--headless=new", "--disable-gpu", f"--user-data-dir={profile}",
-                               "--no-first-run", "--no-default-browser-check", "--virtual-time-budget=3000",
-                               "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
+        return dump_dom(f"http://127.0.0.1:{srv.server_address[1]}/")
     except subprocess.TimeoutExpired:
         # Only skip on GitHub Actions AND macOS (both at once); anywhere else the render stays mandatory.
         if os.environ.get("CI") == "true" and sys.platform == "darwin":
@@ -111,7 +243,6 @@ def dump_panel(root, today=None):
     finally:
         srv.shutdown()
         srv.server_close()
-        shutil.rmtree(profile, ignore_errors=True)
 
 
 def render(tmp_path):
@@ -164,3 +295,10 @@ def test_opens_browser_unless_no_open(tmp_path, monkeypatch):
     assert calls == []
     gerar_painel.main([])
     assert calls == ["http://127.0.0.1:50000/"]  # only through the server, never the file
+
+
+def test_macos_render_uses_only_brave(monkeypatch):
+    """On macOS the panel is rendered ONLY with Brave: never Google Chrome (not even from the PATH)."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert _browser_candidates() == ["/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"]
+    assert "--use-mock-keychain" in BROWSER_ARGS and "--password-store=basic" in BROWSER_ARGS

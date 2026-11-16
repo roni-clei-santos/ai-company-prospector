@@ -2,7 +2,7 @@
 
 Covers: the PROMPT 6.0 order of the LinkedIn list, the count check against section 4 of
 relatorio-parcial.md, NAO_CONTATAR people and companies never listed, e-mails, follow-ups due,
-replies that need an action, decisions, the empty state and the rendered HTML (headless Chrome).
+replies that need an action, decisions, the empty state and the rendered HTML (headless browser: Brave on macOS).
 """
 import json
 import re
@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "tests"))
 import gerar_painel  # noqa: E402
-from test_gerar_painel import CHROME, NO_CHROME_REASON, SKIP_RENDER_REASON  # noqa: E402
+from test_gerar_painel import BROWSER, NO_BROWSER_REASON, SKIP_RENDER_REASON  # noqa: E402,F401
 
 TODAY = "2026-11-12"
 
