@@ -35,7 +35,7 @@ import openpyxl
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (DO_NOT_CONTACT, NO_PROJECT, PANEL_STATE, _fold, do_not_contact,  # noqa: E402
                     find_company_sheet, find_project, mentions_person, normalize_url, panel_state, panel_url,
-                    read_profile_fields, save_project_pointer, split_status)
+                    priority_group, read_profile_fields, save_project_pointer, split_status)
 from relatorio_html import html_name, render_reports  # noqa: E402
 
 GMAIL_DRAFTS = "https://mail.google.com/mail/u/0/#drafts"
@@ -308,18 +308,6 @@ def split_recipient(cell):
     text = re.sub(r"^\([^()]*\)\s*", "", text)
     parts = re.split(r"\s+[—–]\s+", text, maxsplit=1)
     return parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
-
-
-def priority_group(serve_para, confianca):
-    """PROMPT section 6.0: 1 Vaga/Vaga + parceria 'Certeza'; 2 the other Vaga; 3 Freela/parceria; 4 Prospecção direta."""
-    s, c = _fold(serve_para), _fold(confianca)
-    if s.startswith("vaga"):
-        return 1 if c.startswith("certeza") else 2
-    if s.startswith("freela") or "white-label" in s:
-        return 3
-    if s.startswith("prospec"):
-        return 4
-    return 5
 
 
 def _blocked_by_person(text, people):

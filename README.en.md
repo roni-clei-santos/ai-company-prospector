@@ -217,6 +217,12 @@ Yes. `/build-company-list` asks for the technology and the country and builds `e
 </details>
 
 <details>
+<summary><b>If I run <code>/build-company-list</code> again, will it repeat companies?</b></summary>
+
+No. Question 7 asks how many **new** companies you want (1 to 500). Before researching each company, it checks the history (`controle/empresas-vistas.json`, built from your earlier spreadsheets, `progresso.json` and past collections) and skips the ones it has already seen. It stops when it reaches the goal, after 5 minutes without a new company or after 5 searches in a row with nothing new, and tells you: "Achei X de N empresas novas" (found X of N new companies). Your earlier spreadsheet is never overwritten: the new one is saved as `empresas-<technology>-<country>-2.xlsx` (then `-3`…), and its numbering continues from the previous one. `perfil.local.md` then points to the new spreadsheet, and the next `/next-companies` adds the new companies to its queue, after the ones still pending.
+</details>
+
+<details>
 <summary><b>Do I need to pay for anything?</b></summary>
 
 The project is free (MIT license). What changes is your Claude plan:
@@ -288,7 +294,7 @@ LinkedIn's terms restrict automation. This project only reads, in the person's o
 </a>
 </p>
 
-Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md) and the [ROADMAP.md](ROADMAP.md). Run the tests with `python3 -m pytest`.
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md) and the [ROADMAP.md](ROADMAP.md). Run the tests with `python3 -m pytest`. On macOS, the tests that open the dashboard in a browser use Brave only (without it they are skipped); the browser lab runs only on GitHub Actions.
 
 ## Author
 

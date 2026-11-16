@@ -102,6 +102,36 @@ def column_map(ws):
     return result
 
 
+def _as_int(value):
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def append_from_company_sheet(ws, cols, num):
+    """Company #num is not in relatorio-final.xlsx yet (it came from a newer company spreadsheet, e.g. one built by
+    /build-company-list after the first rounds): copy its row from the spreadsheet in `planilha_empresas` to the end
+    of relatorio-final.xlsx and return it. None when that spreadsheet has no row #num."""
+    sheet = find_company_sheet()
+    if sheet is None:
+        return None
+    wb = openpyxl.load_workbook(sheet, read_only=True, data_only=True)
+    try:
+        src = next((r for r in wb["Empresas"].iter_rows(min_row=2, values_only=True) if r and _as_int(r[0]) == num),
+                   None)
+    finally:
+        wb.close()
+    if src is None:
+        return None
+    robot_cols = set(cols.values())
+    base = [i + 1 for i, c in enumerate(ws[1]) if c.value is not None and i + 1 not in robot_cols]
+    row = ws.max_row + 1
+    for col, value in zip(base, src):  # same column order: "#", "Empresa", "Tipo", ... "Fonte"
+        ws.cell(row=row, column=col, value=_as_int(value) if col == 1 else value)
+    return ws[row]
+
+
 def record_company(data, force=False):
     _, output_path, progress_path = paths()
     num = int(data["numero"])
@@ -119,6 +149,8 @@ def record_company(data, force=False):
     ws = wb["Empresas"]
     cols = column_map(ws)
     target = next((r for r in ws.iter_rows(min_row=2) if r[0].value is not None and int(r[0].value) == num), None)
+    if target is None:
+        target = append_from_company_sheet(ws, cols, num)
     if target is None:
         sys.exit(f"Row #{num} not found in relatorio-final.xlsx")
     values = dict(data, status=status, data=status_date)

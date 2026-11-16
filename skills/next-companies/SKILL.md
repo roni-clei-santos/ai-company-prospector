@@ -58,9 +58,12 @@ Para cada envio confirmado (e-mail ou LinkedIn), atualize: `controle/historico-c
 
 ## Passo 3 — Escolher as empresas da rodada
 
-1. Ordem: se o `relatorio-parcial.md` existir, use a ordem da seção 6 dele, de cima para baixo: "Vaga — Certeza" → "Vaga — Provável" → "Freela/parceria white-label" → "Prospecção direta (loja)", mantendo a ordem em que as empresas aparecem ali. Se não existir (primeira rodada), monte a ordem pela seção 6.0 do PROMPT a partir da planilha.
-2. Pegue as 10 primeiras (ou N, se o usuário passou `limite N`) que NÃO estão em `progresso.json > empresas`. Se restarem menos, processe as que restarem e diga isso no resumo.
-3. Se não restar nenhuma, não processe nada: responda "As N empresas estão concluídas" e gere o `relatorio-final.md` oficial conforme a seção 13.2 do PROMPT.
+1. Rode `python3 scripts/fila_empresas.py` (só lê; não grava nada). Ele imprime a fila de empresas pendentes, uma por linha (`#N Nome`), já na ordem combinada:
+   - primeiro as empresas da seção 6 do `relatorio-parcial.md`, na ordem em que aparecem ali ("Vaga — Certeza" → "Vaga — Provável" → "Freela/parceria white-label" → "Prospecção direta (loja)");
+   - depois as empresas da planilha de `planilha_empresas` (ex.: uma planilha nova do `/build-company-list`) que não estão nem na seção 6 nem em `progresso.json > empresas`, na ordem da seção 6.0 do PROMPT.
+   Empresas que já estão em `progresso.json > empresas` nunca entram na fila.
+2. Pegue as 10 primeiras da fila (ou N, se o usuário passou `limite N`: `python3 scripts/fila_empresas.py --limite N`). Se restarem menos, processe as que restarem e diga isso no resumo.
+3. Se a fila estiver vazia ("Nenhuma empresa pendente."), não processe nada: responda "As N empresas estão concluídas" e gere o `relatorio-final.md` oficial conforme a seção 13.2 do PROMPT. Nunca responda isso se a fila tiver alguma empresa.
 4. Antes de começar, escreva uma linha com as escolhidas (número e nome) e siga direto, sem esperar resposta.
 
 ## Passo 4 — Processar cada empresa, uma por vez
