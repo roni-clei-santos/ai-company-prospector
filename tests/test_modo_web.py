@@ -41,7 +41,33 @@ def test_prompt_has_every_step(lang):
     for stage in range(6):  # 0 attached sheet, 1 questions, 2 research, 3 message, 4 Excel/text, 5 answer
         assert re.search(rf"^(ETAPA|STEP) {stage}\.", text, re.M), stage
     questions = re.split(r"^(?:ETAPA|STEP) [12]\.", text, flags=re.M)[1]  # the Step 1 block
-    assert re.findall(r"^([1-9])\. ", questions, re.M) == ["1", "2", "3", "4", "5", "6"]
+    assert re.findall(r"^([1-9])\. ", questions, re.M) == ["1", "2", "3", "4", "5", "6", "7"]
+
+
+RULES = {  # the /build-company-list rules the web mode keeps (question 7, no repeats, stop rules)
+    "pt": ["Quantas empresas NOVAS", "de 1 a 25", "repita só a pergunta 7", "EMPRESAS JÁ VISTAS",
+           "Nunca use o link da coluna Fonte", "ANTES de pesquisar qualquer empresa candidata",
+           '"Tech" e "Tech Solutions" são empresas diferentes', "5 buscas SEGUIDAS", "Achei <X> de <META>"],
+    "en": ["How many NEW companies", "from 1 to 25", "ask only question 7 again", "COMPANIES ALREADY SEEN",
+           "Never use the link in the Fonte column", "BEFORE researching any candidate company",
+           '"Tech" and "Tech Solutions" are different companies', "5 searches IN A ROW", "Found <X> of <GOAL>"],
+}
+
+
+@pytest.mark.parametrize("lang", PROMPTS)
+def test_prompt_keeps_the_company_list_rules(lang):
+    text = prompt_text(PROMPTS[lang][0])
+    for rule in RULES[lang]:
+        assert rule in text, rule
+    assert "3 buscas" not in text and "3 searches" not in text and "lote" not in text and "batch" not in text
+    assert "5 minut" not in text  # the 5-minute rule needs the Claude Code clock; it is explained outside the text
+
+
+@pytest.mark.parametrize("lang", PROMPTS)
+def test_page_explains_what_differs_from_claude_code(lang):
+    page = PROMPTS[lang][0].read_text(encoding="utf-8")
+    title = "## Modo web × Claude Code" if lang == "pt" else "## Web mode × Claude Code"
+    assert title in page and "5 minut" in page.split(title, 1)[1].split("## ", 1)[0]
 
 
 @pytest.mark.parametrize("lang", PROMPTS)

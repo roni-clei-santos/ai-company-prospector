@@ -19,7 +19,7 @@
 <text class="t" x="70" y="172">1. Technology or platform?   2. Country or region?</text>
 <text class="t" x="70" y="197">3. Company types?   4. Goal?</text>
 <text class="t" x="70" y="222">5. Companies to exclude?   6. Former employers?</text>
-<text class="t" x="70" y="247">Batch size (up to 25)?</text>
+<text class="t" x="70" y="247">7. How many new companies? (1 to 25)</text>
 <rect class="box" x="70" y="276" width="660" height="38" rx="10"/>
-<text class="s" x="86" y="300">1. Magento  2. Brazil  3. all  4. all  5. none  6. none  · batch 25</text>
+<text class="s" x="86" y="300">1. Magento  2. Brazil  3. all  4. all  5. none  6. none  7. 25</text>
 </svg>

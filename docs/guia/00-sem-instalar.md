@@ -14,7 +14,7 @@ Para quem tem o plano grátis do Claude, ou só quer testar antes de instalar. T
 
 1. Abra o [texto do Modo web](../web/PROMPT-planilha.md) e copie o bloco inteiro (botão de copiar no canto do bloco).
 2. Abra uma conversa nova no claude.ai, cole e envie. Um texto longo vira um anexo "PASTED": é normal.
-3. O Claude faz 6 perguntas numa mensagem só: tecnologia, país ou região, tipos de empresa, objetivo, empresas a excluir e ex-empregadores. Ele também pergunta o tamanho do lote (até 25). Responda numa mensagem, por exemplo: `1. Magento / Adobe Commerce. 2. Brasil. 3. todos. 4. todos. 5. nenhuma. 6. nenhum. Lote: 25.`
+3. O Claude faz 7 perguntas numa mensagem só: tecnologia, país ou região, tipos de empresa, objetivo, empresas a excluir, ex-empregadores e quantas empresas **novas** você quer (de 1 a 25). Responda numa mensagem, por exemplo: `1. Magento / Adobe Commerce. 2. Brasil. 3. todos. 4. todos. 5. nenhuma. 6. nenhum. 7. 25.`
 4. Espere a pesquisa. Ao fim, baixe o arquivo `empresas-<tecnologia>-<país>.xlsx`.
 
 ## O que vem na planilha
@@ -26,12 +26,21 @@ Para quem tem o plano grátis do Claude, ou só quer testar antes de instalar. T
 
 ## Para mais empresas
 
-Abra uma conversa nova, cole o mesmo texto e **anexe a planilha que você baixou**. O Claude lê as empresas que já estão nela, não repete nenhuma e devolve a planilha completa (antigas + novas).
+Abra uma conversa nova, cole o mesmo texto e **anexe a planilha que você baixou** (ou cole a lista das empresas que você já tem). Antes de pesquisar cada empresa, o Claude confere se ela já está na sua lista, pelo nome igual ou pelo mesmo site, e descarta na hora as repetidas. Ele devolve a planilha completa (antigas + novas, com a numeração continuando) e diz: "Achei X de N empresas novas. Parei por: ...".
+
+### Diferenças para o Claude Code
+
+O Modo web segue as mesmas regras do `/build-company-list`, mas sem os scripts do projeto. Por isso:
+
+- **Sem a regra dos 5 minutos:** no Claude Code, um script mede o tempo e para depois de 5 minutos sem empresa nova. Na conversa não há esse relógio, então ela para só pela meta ou depois de 5 buscas seguidas sem empresa nova.
+- **Só conhece as empresas que você der:** o claude.ai não vê os arquivos do seu computador nem usa memória de outras conversas (de propósito). Sem anexar ou colar a lista antiga, ele não tem como saber o que você já tem.
+- **A comparação é feita pelo próprio Claude:** a regra é a mesma, mas sem um script ela pode deixar escapar algum caso. Confira antes de abordar.
+- **Um arquivo só, até 25 por conversa:** em vez de um arquivo novo com `-2`, `-3`, você recebe a planilha completa num arquivo só. A meta vai até 25 (limite de uso do plano); no Claude Code, até 500.
 
 ## Se algo der errado
 
 - **Veio uma tabela em texto, sem arquivo:** a criação de arquivos está desligada. Ligue "Code execution and file creation" em Settings > Capabilities, ou copie a tabela e cole no Excel ou no Google Planilhas (as colunas já vêm separadas).
-- **Parou antes de 25:** a pesquisa para quando 3 buscas seguidas não trazem empresa nova. O Resumo diz onde parou.
+- **Achou menos que a meta:** a pesquisa para quando 5 buscas seguidas não trazem empresa nova (ou quando as fontes acabam). A resposta diz "Achei X de N" e o motivo.
 - **Fontes "ficaram de fora":** alguns sites (diretório de parceiros, Clutch, TheirStack) às vezes bloqueiam a leitura. O Claude anota quais e segue com as outras.
 - **Chegou ao limite de uso:** no plano grátis, pesquisa e criação de arquivos contam no limite, que se renova a cada 5 horas. Espere e continue numa conversa nova, com a planilha anexada.
 
